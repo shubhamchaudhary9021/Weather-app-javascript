@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Async Weather Tracker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #277ded, #63d0ff, #ff1f8b77);
+            padding: 20px;
+        }
+
+        /* ✅ FIXED GAP */
+        .container {
+            width: 95%;   /* changed from max-width */
+            margin: auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #ffffff;
+            margin-bottom: 20px;
+        }
+
+        .parent-card {
+            display: flex;
+            gap: 20px;
+        }
+
+        .card {
+            background: rgba(227, 11, 11, 0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 20px;
+            width: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            transition: 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex: 1;
+            padding: 10px;
+            border-radius: 6px;
+            border: none;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #F16D34;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .weather-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-left: 4px solid #4CAF50;
+            margin-bottom: 6px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+
+        #clearBtn {
+            background: linear-gradient(135deg, #00c6ff, #0072ff);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+
+        .history button {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin: 5px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.15);
+            color: white;
+            border: none;
+            transition: 0.3s;
+        }
+
+        .history button:hover {
+            background: linear-gradient(135deg, #00c6ff, #00ff94);
+            box-shadow: 0 0 10px rgba(0,255,148,0.5);
+        }
+
+        .remove-btn {
+            background: linear-gradient(135deg, #00c6ff, #00ff94);
+            color: white;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        /* ✅ FIXED BOXES */
+        .extra-section {
+            display: flex;      /* changed from grid */
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .extra-card {
+            flex: 1;            /* equal width */
+            height: 120px;      /* equal height */
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 20px;
+            color: white;
+            font-size: 16px;
+
+            box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+        }
+
+     
+        @media (max-width:768px) {
+            .extra-section {
+                flex-direction: column;
+            }
+            .parent-card {
+                flex-direction: column;
+            }
+        }
+
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🌤 Async Weather Tracker</h1>
+
+    <div class="parent-card">
+
+        <div class="card">
+            <h3>Search City</h3>
+            <div class="input-group">
+                <input id="cityInput" placeholder="Delhi">
+                <button id="searchBtn">Search</button>
+            </div>
+
+            <div class="history-header">
+                <h3>Search History</h3>
+                <button id="clearBtn">Clear</button>
+            </div>
+
+            <div class="history" id="history"></div>
+        </div>
+
+        <div class="card">
+            <h3>Weather Info</h3>
+            <div id="weather"></div>
+        </div>
+
+    </div>
+
+   
+    <div class="extra-section">
+
+        <div class="extra-card" id="tipsBox">
+            🌿 Tip: Stay hydrated in hot weather
+        </div>
+
+        <div class="extra-card" id="timeBox">
+            ⏳ Loading time...
+        </div>
+
+    </div>
+
+</div>
+<div id="map" style="height:300px; border-radius:12px;"></div>
+
+<script>
+const API_KEY = "9aa93aa686d150c7c566f2b4eec9dd5e";
+
+const weatherBox = document.getElementById("weather");
+const historyBox = document.getElementById("history");
+const cityInput = document.getElementById("cityInput");
+
+document.getElementById("searchBtn").onclick = () => {
+    const city = cityInput.value.trim();
+    if (city) search(city);
+};
+
+document.getElementById("clearBtn").onclick = clearHistory;
+
+async function getWeather(city) {
+    const res = await fetch(
+        `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`
+    );
+    if (!res.ok) {
+        alert("City not found");
+        throw new Error("City not found");
+    }
+    return await res.json();
+}
+
+
+function renderWeather(d) {
+    weatherBox.innerHTML = `
+        <div class="weather-item"><label>City</label><span>${d.name}, ${d.sys.country}</span></div>
+        <div class="weather-item"><label>Temp</label><span>${d.main.temp} °C</span></div>
+        <div class="weather-item"><label>Weather</label><span>${d.weather[0].main}</span></div>
+        <div class="weather-item"><label>Humidity</label><span>${d.main.humidity}%</span></div>
+        <div class="weather-item"><label>Wind</label><span>${d.wind.speed} m/s</span></div>
+    `;
+}
+
+function saveHistory(city) {
+    let history = JSON.parse(localStorage.getItem("weatherHistory")) || [];
+
+    history = history.filter(c => c !== city);
+    history.unshift(city);
+    history = history.slice(0, 5);
+
+    localStorage.setItem("weatherHistory", JSON.stringify(history));
+    showHistory();
+}
+
+function showHistory() {
+    let history = JSON.parse(localStorage.getItem("weatherHistory")) || [];
+
+    historyBox.innerHTML = "";
+
+    document.getElementById("clearBtn").style.display =
+        history.length ? "block" : "none";
+
+    history.forEach((city, index) => {
+        const btn = document.createElement("button");
+
+        btn.innerHTML = `
+            <span>${city}</span>
+            <span class="remove-btn">×</span>
+        `;
+
+        btn.onclick = (e) => {
+            if (e.target.classList.contains("remove-btn")) return;
+            cityInput.value = city;
+            search(city);
+        };
+
+        btn.querySelector(".remove-btn").onclick = (e) => {
+            e.stopPropagation();
+            removeCity(index);
+        };
+
+        historyBox.appendChild(btn);
+    });
+}
+
+function removeCity(index) {
+    let history = JSON.parse(localStorage.getItem("weatherHistory")) || [];
+    history.splice(index, 1);
+    localStorage.setItem("weatherHistory", JSON.stringify(history));
+    showHistory();
+}
+
+function clearHistory() {
+    localStorage.removeItem("weatherHistory");
+    showHistory();
+}
+
+async function search(city) {
+    weatherBox.innerHTML = "";
+    try {
+        const data = await getWeather(city);
+        renderWeather(data);
+        saveHistory(data.name);
+    } catch (err) {
+        weatherBox.innerHTML = `<p style="color:red">${err.message}</p>`;
+    }
+}
+
+cityInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        const city = cityInput.value.trim();
+        if (city) search(city);
+    }
+});
+
+showHistory();
+
+const tips = [
+    "🌿 Stay hydrated in hot weather",
+    "☁️ Carry umbrella",
+    "🌬️ Windy weather? Secure items",
+    "🌞 Use sunscreen",
+    "🌧️ Keep raincoat ready"
+];
+
+setInterval(() => {
+    document.getElementById("tipsBox").innerText =
+        tips[Math.floor(Math.random() * tips.length)];
+}, 4000);
+
+
+setInterval(() => {
+    const now = new Date();
+    document.getElementById("timeBox").innerHTML =
+        `🕒 ${now.toLocaleTimeString()}`;
+}, 1000);
+</script>
+
+</body>
+</html>
